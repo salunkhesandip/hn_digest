@@ -244,6 +244,17 @@ def create_agent_graph() -> StateGraph:
 
 # ── Entry point ───────────────────────────────────────────────────────────
 
+_compiled_agent: Any = None
+
+
+def _get_agent() -> Any:
+    """Return the compiled agent graph, building it once per process."""
+    global _compiled_agent
+    if _compiled_agent is None:
+        _compiled_agent = create_agent_graph()
+    return _compiled_agent
+
+
 async def run_digest_agent(feed: str = "top") -> Dict[str, Any]:
     """Run the HN AI digest agent and optionally deliver notifications.
 
@@ -253,7 +264,7 @@ async def run_digest_agent(feed: str = "top") -> Dict[str, Any]:
     Returns:
         dict with keys: story_count, summary, error, email_status, telegram_status.
     """
-    agent = create_agent_graph()
+    agent = _get_agent()
     initial_state = HNDigestState(feed=feed)
     result = await agent.ainvoke(initial_state)
     logger.info("Agent graph execution completed")
@@ -267,12 +278,16 @@ async def run_digest_agent(feed: str = "top") -> Dict[str, Any]:
             f"failed: {tts_error}" if tts_error else "generated"
         )
 
-        email_task = asyncio.create_task(_safe_email(response[RESP_SUMMARY]))
-        telegram_task = asyncio.create_task(
-            _safe_telegram(response[RESP_SUMMARY], audio_path, tts_error)
+        response[RESP_EMAIL_STATUS], response[RESP_TELEGRAM_STATUS] = await asyncio.gather(
+            _safe_email(response[RESP_SUMMARY]),
+            _safe_telegram(response[RESP_SUMMARY], audio_path, tts_error),
         )
-        response[RESP_EMAIL_STATUS] = await email_task
-        response[RESP_TELEGRAM_STATUS] = await telegram_task
+
+        if audio_path and os.path.exists(audio_path):
+            try:
+                os.unlink(audio_path)
+            except OSError as exc:
+                logger.warning("Failed to remove temp audio file %s: %s", audio_path, exc)
 
     return response
 

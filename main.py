@@ -14,7 +14,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 from hn_digest.config import logger
 from hn_digest.agent import run_digest_agent
 
-logger.info(f"Program started at {time.strftime('%Y-%m-%d %H:%M:%S')}")
+logger.info("Program started at %s", time.strftime('%Y-%m-%d %H:%M:%S'))
 
 
 async def main(feed: str = "top") -> None:
@@ -42,7 +42,7 @@ async def main(feed: str = "top") -> None:
         if result.get("audio_path"):
             logger.info("Audio file: %s", result["audio_path"])
 
-    logger.info(f"Program ended at {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info("Program ended at %s", time.strftime('%Y-%m-%d %H:%M:%S'))
 
 
 if __name__ == "__main__":

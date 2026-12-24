@@ -63,7 +63,7 @@ HN score after filtering.
 ## GitHub Actions schedule
 
 [.github/workflows/daily-hn-digest.yml](.github/workflows/daily-hn-digest.yml)
-runs every day at 13:00 UTC and can also be started manually. It uses the
+runs every day at 14:00 UTC and can also be started manually. It uses the
 `daily-agent` environment and expects the same Google, Telegram, and optional
 Gmail secrets/variables used by the alpha digest workflow.
 

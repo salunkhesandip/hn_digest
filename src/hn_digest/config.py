@@ -98,8 +98,3 @@ CHUNK_SIZE = 50  # stories per LLM call before chunk-and-merge
 # ── Retry ─────────────────────────────────────────────────────────────────
 MAX_RETRIES = 2
 RETRY_BACKOFF_BASE = 2
-
-# ── Error messages ────────────────────────────────────────────────────────
-MISSING_GOOGLE_KEY_ERROR = (
-    "Missing Google API key. Please set GOOGLE_API_KEY environment variable."
-)

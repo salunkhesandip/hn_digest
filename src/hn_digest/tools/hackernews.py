@@ -25,6 +25,13 @@ from hn_digest.config import (
     logger,
 )
 
+# Compile once at import time — matching 70+ patterns against 1000 stories
+# would otherwise compile the same regex on every (story × keyword) pair.
+_KEYWORD_PATTERNS: tuple[re.Pattern, ...] = tuple(
+    re.compile(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])")
+    for kw in AI_KEYWORDS
+)
+
 
 def _algolia_to_story(hit: dict) -> dict:
     """Normalise an Algolia hit to the same field names used throughout the agent.
@@ -102,13 +109,7 @@ async def fetch_hn_stories(feed: str = "top") -> list[dict]:
 def is_ai_related(story: dict) -> bool:
     """Return True if the story title or URL contains a tech/AI keyword."""
     text = " ".join(filter(None, [story.get("title", ""), story.get("url", "")])).lower()
-    return any(
-        re.search(
-            rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])",
-            text,
-        )
-        for keyword in AI_KEYWORDS
-    )
+    return any(pattern.search(text) for pattern in _KEYWORD_PATTERNS)
 
 
 def filter_ai_stories(stories: list[dict]) -> list[dict]:
