@@ -1,6 +1,6 @@
 # HN Digest
 
-A LangGraph agent that fetches the top AI-related stories from [Hacker News](https://news.ycombinator.com/) each day, summarises them with an LLM, and optionally delivers the digest via email and Telegram.
+A LangGraph agent that fetches the top tech stories from [Hacker News](https://news.ycombinator.com/) each day, filters them for IT-sector relevance (AI, chips, cloud, security, open source, industry), summarises them with an LLM, and optionally delivers the digest via email and Telegram.
 
 ## How it works
 

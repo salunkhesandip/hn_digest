@@ -103,6 +103,8 @@ def filter_ai_stories(stories: list[dict]) -> list[dict]:
 def format_stories_for_llm(stories: list[dict]) -> str:
     """Render story list as a compact text block for the LLM.
 
+    URLs are intentionally omitted — the digest should contain only prose.
+
     Args:
         stories: Filtered HN story dicts.
 
@@ -112,14 +114,12 @@ def format_stories_for_llm(stories: list[dict]) -> str:
     lines: list[str] = []
     for i, s in enumerate(stories, 1):
         title = s.get("title", "(no title)")
-        url = s.get("url", f"https://news.ycombinator.com/item?id={s['id']}")
         score = s.get("score", 0)
         comments = s.get("descendants", 0)
         author = s.get("by", "unknown")
         lines.append(
-            f"{i}. [{title}]({url})\n"
+            f"{i}. {title}\n"
             f"   Score: {score} | Comments: {comments} | By: {author}\n"
-            f"   HN: https://news.ycombinator.com/item?id={s['id']}\n"
             + "-" * 60
         )
     return "\n".join(lines)

@@ -49,21 +49,49 @@ DEFAULT_MIN_SCORE = 50       # Minimum HN score
 HN_FETCH_CONCURRENCY = 20   # Parallel item fetches
 HN_TIMEOUT = 30             # HTTP timeout in seconds
 
-# ── AI keyword filter ─────────────────────────────────────────────────────
+# ── Tech/AI keyword filter ────────────────────────────────────────────────
+# Matches stories relevant to the IT sector: AI, chips, software, cloud, etc.
 AI_KEYWORDS: frozenset[str] = frozenset({
+    # AI & ML
     "ai", "artificial intelligence", "machine learning", "ml",
     "llm", "large language model", "gpt", "chatgpt", "openai",
     "anthropic", "claude", "gemini", "mistral", "llama",
     "deep learning", "neural network", "neural net",
     "transformer", "diffusion model", "stable diffusion",
     "midjourney", "dall-e", "dall·e",
-    "reinforcement learning", "rl", "rlhf",
+    "reinforcement learning", "rlhf",
     "natural language processing", "nlp",
     "computer vision", "image generation",
     "autonomous", "robotics", "agents", "multimodal",
     "hugging face", "pytorch", "tensorflow",
     "generative ai", "genai", "foundation model",
-    "reasoning model", "copilot",
+    "reasoning model", "copilot", "agentic",
+    # Chips & hardware
+    "chip", "chips", "semiconductor", "semiconductors",
+    "gpu", "tpu", "npu", "asic", "fpga",
+    "nvidia", "amd", "intel", "qualcomm", "arm",
+    "tsmc", "samsung foundry", "broadcom",
+    "cpu", "processor", "wafer", "fab", "foundry",
+    "memory", "hbm", "dram", "nand", "ssd",
+    # Cloud & infrastructure
+    "cloud", "aws", "azure", "google cloud", "gcp",
+    "data center", "datacenter", "hyperscaler",
+    "kubernetes", "docker", "serverless", "edge computing",
+    "infrastructure", "devops", "platform engineering",
+    # Software & development
+    "open source", "github", "developer", "api",
+    "programming", "compiler", "runtime", "framework",
+    "rust", "python", "typescript", "webassembly", "wasm",
+    "linux", "kernel", "operating system",
+    # Cybersecurity
+    "security", "vulnerability", "exploit", "breach",
+    "ransomware", "malware", "zero-day", "cve",
+    "encryption", "privacy", "surveillance",
+    # Industry & policy
+    "startup", "ipo", "acquisition", "merger",
+    "regulation", "antitrust", "patent",
+    "big tech", "apple", "google", "meta", "microsoft", "amazon",
+    "quantum computing", "quantum",
 })
 
 # ── Chunking ──────────────────────────────────────────────────────────────
