@@ -68,8 +68,8 @@ async def fetch_hn_stories(feed: str = "top") -> list[dict]:
     hours = int(os.getenv("HN_HOURS", str(DEFAULT_HN_HOURS)))
     cutoff = int(_time.time()) - hours * 3600
 
-    # Algolia returns up to 1000 results per page; one call is enough for
-    # the default story limit of 200.
+    # Algolia returns up to 1000 results per page; one call covers the
+    # default story limit of 500. Pages are added only if the limit exceeds 1000.
     hits_per_page = min(story_limit, 1000)
     pages_needed = math.ceil(story_limit / hits_per_page)
 
