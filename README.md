@@ -12,7 +12,8 @@ fetch_stories → filter_ai_stories → format_stories → generate_digest → (
 2. **filter_ai_stories** – keeps stories relevant to AI, chips, cloud, software, security, open source, and the wider IT industry, provided they meet `HN_MIN_SCORE`.
 3. **format_stories** – renders the filtered stories into a compact text block for the LLM.
 4. **generate_digest** – calls a Gemini LLM to produce a readable daily digest.
-5. **deliver** – sends the digest as a plain-text email and/or Telegram messages. Long digests are split instead of truncated.
+5. **deliver** – sends the digest as plain-text email and generates an MP3
+   audio version for Telegram. Telegram receives audio only.
 
 ## Setup
 
@@ -56,7 +57,15 @@ HN score after filtering.
 | `SUMMARY_EMAIL_TO` | — | Recipient email address |
 | `TELEGRAM_BOT_TOKEN` | — | Telegram bot token |
 | `TELEGRAM_CHAT_ID` | — | Telegram chat/group ID |
+| `EDGE_TTS_VOICE` | `en-US-AriaNeural` | Voice for the Telegram audio digest |
 | `LOG_FILE` | — | Log file path (stdout if unset) |
+
+## GitHub Actions schedule
+
+[.github/workflows/daily-hn-digest.yml](.github/workflows/daily-hn-digest.yml)
+runs every day at 13:00 UTC and can also be started manually. It uses the
+`daily-agent` environment and expects the same Google, Telegram, and optional
+Gmail secrets/variables used by the alpha digest workflow.
 
 ## Hacker News API
 

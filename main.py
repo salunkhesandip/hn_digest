@@ -37,6 +37,10 @@ async def main(feed: str = "top") -> None:
             logger.info("Email status: %s", result["email_status"])
         if result.get("telegram_status"):
             logger.info("Telegram status: %s", result["telegram_status"])
+        if result.get("tts_status"):
+            logger.info("TTS status: %s", result["tts_status"])
+        if result.get("audio_path"):
+            logger.info("Audio file: %s", result["audio_path"])
 
     logger.info(f"Program ended at {time.strftime('%Y-%m-%d %H:%M:%S')}")
 

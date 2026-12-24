@@ -20,12 +20,19 @@ from hn_digest.config import (
 from hn_digest.prompts import get_chunk_merge_prompt, get_digest_prompt
 from hn_digest.states import HNDigestState
 from hn_digest.tools import fetch_hn_stories, filter_ai_stories, format_stories_for_llm
-from hn_digest.utils import get_google_api_key, send_digest_email, send_digest_to_telegram
+from hn_digest.utils import (
+    generate_digest_audio,
+    get_google_api_key,
+    send_digest_email,
+    send_digest_to_telegram,
+)
 
 # ── Response keys ─────────────────────────────────────────────────────────
 RESP_STORY_COUNT = "story_count"
 RESP_SUMMARY = "summary"
 RESP_ERROR = "error"
+RESP_AUDIO_PATH = "audio_path"
+RESP_TTS_STATUS = "tts_status"
 RESP_EMAIL_STATUS = "email_status"
 RESP_TELEGRAM_STATUS = "telegram_status"
 
@@ -254,12 +261,29 @@ async def run_digest_agent(feed: str = "top") -> Dict[str, Any]:
     response = _build_response(result)
 
     if response.get(RESP_SUMMARY) and not response.get(RESP_ERROR):
+        audio_path, tts_error = await _safe_tts(response[RESP_SUMMARY])
+        response[RESP_AUDIO_PATH] = audio_path
+        response[RESP_TTS_STATUS] = (
+            f"failed: {tts_error}" if tts_error else "generated"
+        )
+
         email_task = asyncio.create_task(_safe_email(response[RESP_SUMMARY]))
-        telegram_task = asyncio.create_task(_safe_telegram(response[RESP_SUMMARY]))
+        telegram_task = asyncio.create_task(
+            _safe_telegram(response[RESP_SUMMARY], audio_path, tts_error)
+        )
         response[RESP_EMAIL_STATUS] = await email_task
         response[RESP_TELEGRAM_STATUS] = await telegram_task
 
     return response
+
+
+async def _safe_tts(summary: str) -> tuple[Optional[str], Optional[str]]:
+    """Generate TTS audio, returning the path and an optional error."""
+    try:
+        return await generate_digest_audio(summary), None
+    except Exception as exc:
+        logger.error("TTS generation failed: %s", exc)
+        return None, str(exc)
 
 
 async def _safe_email(summary: str) -> str:
@@ -272,13 +296,31 @@ async def _safe_email(summary: str) -> str:
         return f"failed: {exc}"
 
 
-async def _safe_telegram(summary: str) -> str:
-    """Send Telegram digest, returning a status string instead of raising."""
+async def _safe_telegram(
+    summary: str,
+    audio_path: Optional[str],
+    tts_error: Optional[str] = None,
+) -> str:
+    """Send the Telegram audio digest, returning a status string."""
     try:
-        return await send_digest_to_telegram(summary)
+        if tts_error or not audio_path:
+            return f"skipped: audio generation failed: {tts_error or 'no audio path'}"
+        return await send_digest_to_telegram(
+            audio_path,
+            _extract_thematic_overview(summary),
+        )
     except Exception as exc:
         logger.error("Telegram send failed: %s", exc)
         return f"failed: {exc}"
+
+
+def _extract_thematic_overview(summary: str) -> Optional[str]:
+    """Return the first prose line after the date header."""
+    for line in _normalize(summary).splitlines():
+        text = line.strip()
+        if text and not text.startswith(("**", "#")):
+            return text
+    return None
 
 
 def _normalize(value: Any) -> str:

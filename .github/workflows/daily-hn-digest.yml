@@ -1,0 +1,79 @@
+name: Daily HN Tech Digest
+
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-hn-digest
+  cancel-in-progress: false
+
+jobs:
+  run-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: daily-agent
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Run agent
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_FALLBACK_MODELS: ${{ vars.LLM_FALLBACK_MODELS }}
+          EDGE_TTS_VOICE: ${{ vars.EDGE_TTS_VOICE }}
+          HN_HOURS: ${{ vars.HN_HOURS }}
+          HN_STORY_LIMIT: ${{ vars.HN_STORY_LIMIT }}
+          HN_AI_STORY_LIMIT: ${{ vars.HN_AI_STORY_LIMIT }}
+          HN_MIN_SCORE: ${{ vars.HN_MIN_SCORE }}
+          GMAIL_CREDENTIALS_JSON_B64: ${{ secrets.GMAIL_CREDENTIALS_JSON_B64 }}
+          GMAIL_TOKEN_JSON_B64: ${{ secrets.GMAIL_TOKEN_JSON_B64 }}
+          GMAIL_OAUTH_ENABLED: ${{ vars.GMAIL_OAUTH_ENABLED }}
+          GMAIL_OAUTH_FLOW: ${{ vars.GMAIL_OAUTH_FLOW }}
+          SUMMARY_EMAIL_TO: ${{ vars.SUMMARY_EMAIL_TO }}
+        shell: bash
+        run: |
+          export EDGE_TTS_VOICE="${EDGE_TTS_VOICE:-en-US-AriaNeural}"
+          export HN_HOURS="${HN_HOURS:-24}"
+          export HN_STORY_LIMIT="${HN_STORY_LIMIT:-1000}"
+          export HN_AI_STORY_LIMIT="${HN_AI_STORY_LIMIT:-30}"
+          export HN_MIN_SCORE="${HN_MIN_SCORE:-10}"
+          export GMAIL_CREDENTIALS_FILE="credentials.json"
+          export GMAIL_TOKEN_FILE="token.json"
+          export GMAIL_OAUTH_ENABLED="$(printf '%s' "${GMAIL_OAUTH_ENABLED:-false}" | tr '[:upper:]' '[:lower:]' | xargs)"
+          export GMAIL_OAUTH_FLOW="${GMAIL_OAUTH_FLOW:-local}"
+
+          if [ -n "${GMAIL_CREDENTIALS_JSON_B64:-}" ]; then
+            printf '%s' "$GMAIL_CREDENTIALS_JSON_B64" | base64 --decode > "$GMAIL_CREDENTIALS_FILE"
+          fi
+
+          if [ -n "${GMAIL_TOKEN_JSON_B64:-}" ]; then
+            printf '%s' "$GMAIL_TOKEN_JSON_B64" | base64 --decode > "$GMAIL_TOKEN_FILE"
+          fi
+
+          gmail_enabled="$(printf '%s' "$GMAIL_OAUTH_ENABLED" | tr '[:upper:]' '[:lower:]')"
+          if [ "$gmail_enabled" = "true" ] && [ ! -f "$GMAIL_CREDENTIALS_FILE" ]; then
+            echo "::error::Gmail OAuth is enabled but GMAIL_CREDENTIALS_JSON_B64 secret is missing."
+            exit 1
+          fi
+
+          uv run python main.py
