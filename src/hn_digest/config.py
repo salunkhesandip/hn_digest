@@ -1,0 +1,79 @@
+"""Configuration and constants for the HN Digest agent."""
+
+import logging
+import os
+from datetime import datetime
+
+# ── Logging ──────────────────────────────────────────────────────────────
+_log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+_handlers: list[logging.Handler] = [logging.StreamHandler()]
+
+_log_file = os.getenv("LOG_FILE")
+if _log_file:
+    _ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    _base, _ext = os.path.splitext(_log_file)
+    _log_file = f"{_base}_{_ts}{_ext or '.log'}"
+    if os.path.dirname(_log_file):
+        os.makedirs(os.path.dirname(_log_file), exist_ok=True)
+    _handlers.append(logging.FileHandler(_log_file, mode="a", encoding="utf-8"))
+
+logging.basicConfig(
+    level=logging.INFO,
+    format=_log_format,
+    handlers=_handlers,
+)
+logger = logging.getLogger("hn_digest")
+
+# Suppress noisy AFC info/warning messages from google_genai SDK
+logging.getLogger("google_genai.models").setLevel(logging.ERROR)
+
+# ── LLM ──────────────────────────────────────────────────────────────────
+DEFAULT_LLM_MODEL = "gemini-4-hydrogen"
+LLM_FALLBACK_MODELS = (
+    "models/gemini-3.8-flash",
+    "models/gemini-3.5-flash-lite",
+    "models/gemini-3.1-flash-lite",
+)
+DEFAULT_TEMPERATURE = 0.7
+LLM_TIMEOUT = 120
+
+# ── Hacker News ───────────────────────────────────────────────────────────
+HN_BASE_URL = "https://hacker-news.firebaseio.com/v0"
+HN_TOP_STORIES_URL = f"{HN_BASE_URL}/topstories.json"
+HN_BEST_STORIES_URL = f"{HN_BASE_URL}/beststories.json"
+HN_ITEM_URL = f"{HN_BASE_URL}/item/{{item_id}}.json"
+
+DEFAULT_STORY_LIMIT = 200   # IDs to fetch before filtering
+DEFAULT_AI_STORY_LIMIT = 20  # Max stories to include in digest
+DEFAULT_MIN_SCORE = 50       # Minimum HN score
+HN_FETCH_CONCURRENCY = 20   # Parallel item fetches
+HN_TIMEOUT = 30             # HTTP timeout in seconds
+
+# ── AI keyword filter ─────────────────────────────────────────────────────
+AI_KEYWORDS: frozenset[str] = frozenset({
+    "ai", "artificial intelligence", "machine learning", "ml",
+    "llm", "large language model", "gpt", "chatgpt", "openai",
+    "anthropic", "claude", "gemini", "mistral", "llama",
+    "deep learning", "neural network", "neural net",
+    "transformer", "diffusion model", "stable diffusion",
+    "midjourney", "dall-e", "dall·e",
+    "reinforcement learning", "rl", "rlhf",
+    "natural language processing", "nlp",
+    "computer vision", "image generation",
+    "autonomous", "robotics", "agents", "multimodal",
+    "hugging face", "pytorch", "tensorflow",
+    "generative ai", "genai", "foundation model",
+    "reasoning model", "copilot",
+})
+
+# ── Chunking ──────────────────────────────────────────────────────────────
+CHUNK_SIZE = 50  # stories per LLM call before chunk-and-merge
+
+# ── Retry ─────────────────────────────────────────────────────────────────
+MAX_RETRIES = 2
+RETRY_BACKOFF_BASE = 2
+
+# ── Error messages ────────────────────────────────────────────────────────
+MISSING_GOOGLE_KEY_ERROR = (
+    "Missing Google API key. Please set GOOGLE_API_KEY environment variable."
+)
