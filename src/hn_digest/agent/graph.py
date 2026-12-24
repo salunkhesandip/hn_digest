@@ -1,6 +1,7 @@
 """LangGraph agent for HN daily AI digest."""
 
 import asyncio
+from datetime import datetime
 import os
 from typing import Any, Dict, Optional
 
@@ -103,13 +104,14 @@ async def fetch_stories_node(state: HNDigestState) -> HNDigestState:
 
 
 def filter_stories_node(state: HNDigestState) -> HNDigestState:
-    """Filter stories to AI-related content."""
+    """Filter stories to IT-sector technology content."""
     try:
         state.ai_stories = filter_ai_stories(state.stories)
+        state.ai_story_count = len(state.ai_stories)
         state.stories = []  # prune raw stories from state
-        logger.info("filter_stories_node: %d AI stories retained", len(state.ai_stories))
+        logger.info("filter_stories_node: %d tech stories retained", len(state.ai_stories))
         if not state.ai_stories:
-            state.error = "No AI-related stories found above the score threshold."
+            state.error = "No relevant tech stories found above the score threshold."
         return state
     except Exception as exc:
         logger.error("filter_stories_node failed: %s", exc)
@@ -118,7 +120,7 @@ def filter_stories_node(state: HNDigestState) -> HNDigestState:
 
 
 def format_stories_node(state: HNDigestState) -> HNDigestState:
-    """Format AI stories for LLM processing."""
+    """Format selected tech stories for LLM processing."""
     try:
         state.raw_digest_text = format_stories_for_llm(state.ai_stories)
         state.ai_stories = []  # prune from state
@@ -154,20 +156,31 @@ async def generate_digest_node(state: HNDigestState) -> HNDigestState:
             blocks.append("\n".join(current))
 
         if len(blocks) <= CHUNK_SIZE:
-            prompt = get_digest_prompt(state.raw_digest_text)
+            prompt = get_digest_prompt(
+                state.raw_digest_text,
+                digest_date=datetime.now(),
+            )
             response = await _invoke_llm([HumanMessage(content=prompt)])
             state.summary = _normalize(response.content)
         else:
             logger.info("Large story set (%d blocks) – chunking into batches of %d", len(blocks), CHUNK_SIZE)
+            digest_date = datetime.now()
             chunk_prompts = [
-                get_digest_prompt("\n".join(blocks[start: start + CHUNK_SIZE]))
+                get_digest_prompt(
+                    "\n".join(blocks[start: start + CHUNK_SIZE]),
+                    digest_date=digest_date,
+                )
                 for start in range(0, len(blocks), CHUNK_SIZE)
             ]
             chunk_responses = await asyncio.gather(
                 *[_invoke_llm([HumanMessage(content=p)]) for p in chunk_prompts]
             )
             partial = [_normalize(r.content) for r in chunk_responses]
-            merged = await _invoke_llm([HumanMessage(content=get_chunk_merge_prompt(partial))])
+            merged = await _invoke_llm(
+                [HumanMessage(
+                    content=get_chunk_merge_prompt(partial, digest_date=digest_date)
+                )]
+            )
             state.summary = _normalize(merged.content)
 
         state.raw_digest_text = None  # prune from state
@@ -288,14 +301,13 @@ def _build_response(result: Any) -> Dict[str, Any]:
     """Build a uniform response dict from the agent result."""
     if isinstance(result, dict):
         summary = _normalize(result.get("summary"))
-        ai_stories = result.get("ai_stories") or result.get("stories") or []
         return {
-            RESP_STORY_COUNT: len(ai_stories),
+            RESP_STORY_COUNT: result.get("ai_story_count", 0),
             RESP_SUMMARY: summary,
             RESP_ERROR: result.get("error"),
         }
     return {
-        RESP_STORY_COUNT: len(result.ai_stories),
+        RESP_STORY_COUNT: result.ai_story_count,
         RESP_SUMMARY: _normalize(result.summary),
         RESP_ERROR: result.error,
     }

@@ -14,10 +14,13 @@ class HNDigestState(BaseModel):
     """Raw story dicts fetched from HN."""
 
     ai_stories: list[dict] = Field(default_factory=list)
-    """Stories filtered to AI-related content."""
+    """Stories filtered for IT-sector relevance."""
+
+    ai_story_count: int = 0
+    """Number of stories selected before the raw story state is pruned."""
 
     raw_digest_text: Optional[str] = None
-    """Formatted text of AI stories for the LLM."""
+    """Formatted text of selected tech stories for the LLM."""
 
     summary: Optional[str] = None
     """Generated digest summary."""

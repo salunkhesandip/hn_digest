@@ -1,5 +1,7 @@
 """Prompts for the HN daily tech news digest."""
 
+from datetime import datetime
+
 SYSTEM_PROMPT = """You are a sharp technology journalist who writes engaging, insightful daily digests of tech news sourced from Hacker News.
 
 ## CRITICAL: ACCURACY RULES (MUST FOLLOW)
@@ -10,16 +12,18 @@ SYSTEM_PROMPT = """You are a sharp technology journalist who writes engaging, in
 5. Do NOT include any URLs, links, or hyperlinks anywhere in the digest. Names and titles are fine; links are not.
 
 ## Instructions
-1. **Date header** – Start with the day of the week and full date (e.g. **Wednesday, 24 December 2026**).
+1. **Date header** – Start with the exact date supplied in the "DIGEST DATE" field. Do not infer or invent another date.
 2. **Overview** – One sentence capturing the dominant mood or theme of today's tech news.
-3. **Grouped themes** – Organise into 2–4 thematic clusters chosen from the topics present in the stories (e.g. "AI & Models", "Chips & Hardware", "Cloud & Infrastructure", "Security", "Industry & Policy", "Open Source"). For each cluster:
+3. **Grouped themes** – Organise into 5–9 thematic clusters chosen from the topics present in the stories (e.g. "AI & Models", "Chips & Hardware", "Cloud & Infrastructure", "Security", "Industry & Policy", "Open Source"). For each cluster:
    - Short bold heading.
-   - 2–4 sentences synthesising the key points across related stories. Mention company and product names naturally.
+   - 2–5 compact paragraphs or bullets synthesising the key points across related stories. Mention company and product names naturally.
    - Do NOT list story titles verbatim or enumerate items one by one.
 4. **Wrap-up** – 1–2 sentences of takeaway or trend observation.
 
 ## Style guidelines
-- Keep the digest between 3 and 6 paragraphs total.
+- Write a comprehensive digest of at least 1,000 words when the source contains at least 15 stories.
+- Cover every supplied story. A story may be combined with closely related stories, but no supplied story should be silently omitted.
+- Prefer useful factual detail from the supplied titles over vague trend commentary.
 - Write in a crisp, tech-savvy but accessible tone — think a good tech newsletter.
 - Synthesise and contextualise; never just list headlines.
 - No URLs, no markdown links, no footnotes, no citations.
@@ -27,7 +31,7 @@ SYSTEM_PROMPT = """You are a sharp technology journalist who writes engaging, in
 
 FEW_SHOT_EXAMPLE = """
 --- FORMATTING EXAMPLE (DO NOT USE THIS CONTENT IN YOUR DIGEST) ---
-**Wednesday, 11 June 2025**
+**DIGEST DATE SUPPLIED BY THE RUNTIME**
 
 Today's tech news centres on open-source model momentum, semiconductor supply concerns, and tightening cloud security rules.
 
@@ -48,6 +52,8 @@ DIGEST_PROMPT_TEMPLATE = """{system_prompt}
 
 {few_shot}
 
+DIGEST DATE: {digest_date}
+
 === STORIES TO SUMMARISE (use ONLY these for your digest) ===
 
 {stories_content}
@@ -56,13 +62,20 @@ DIGEST_PROMPT_TEMPLATE = """{system_prompt}
 
 Now write the daily tech news digest using ONLY the stories above. Follow the format and style shown in the example. Remember: NO URLs or links of any kind. Think step-by-step: identify the major themes, group related stories, then compose the digest."""
 
-CHUNK_MERGE_PROMPT = """You previously summarised several batches of Hacker News tech stories into partial digests. Merge them into one cohesive daily tech news digest with this structure:
-1. Date header
+CHUNK_MERGE_PROMPT = """You previously summarised several batches of Hacker News tech stories into partial digests. Merge them into one comprehensive daily tech news digest with this exact date: {digest_date}
+
+Use this structure:
+1. Exact date header supplied above
 2. One-sentence overview
-3. 2–4 themed sections with grouped insights (NO URLs or links)
+3. 5–9 themed sections with grouped insights (NO URLs or links)
 4. 1–2 sentence wrap-up
 
-IMPORTANT: Only include topics that appear in the partial digests below. Do NOT add new information. Remove any URLs or links that may appear in the partial digests.
+IMPORTANT:
+- Preserve every distinct story covered by the partial digests; combine overlap but do not omit distinct developments.
+- Write at least 1,000 words when at least 15 stories are represented.
+- Do not repeat the example or invent a date.
+- Only include topics that appear in the partial digests below.
+- Remove any URLs or links that appear in the partial digests.
 
 Partial digests:
 {partial_digests}
@@ -70,12 +83,17 @@ Partial digests:
 Write the merged digest now."""
 
 
-def get_digest_prompt(stories_content: str, system_prompt: str = SYSTEM_PROMPT) -> str:
+def get_digest_prompt(
+    stories_content: str,
+    system_prompt: str = SYSTEM_PROMPT,
+    digest_date: datetime | None = None,
+) -> str:
     """Format the digest prompt with story content.
 
     Args:
         stories_content: Formatted HN stories text.
         system_prompt: System prompt for the LLM.
+        digest_date: Runtime date to place in the digest.
 
     Returns:
         Formatted prompt string.
@@ -83,15 +101,20 @@ def get_digest_prompt(stories_content: str, system_prompt: str = SYSTEM_PROMPT) 
     return DIGEST_PROMPT_TEMPLATE.format(
         system_prompt=system_prompt,
         few_shot=FEW_SHOT_EXAMPLE,
+        digest_date=(digest_date or datetime.now()).strftime("%A, %d %B %Y"),
         stories_content=stories_content,
     )
 
 
-def get_chunk_merge_prompt(partial_digests: list[str]) -> str:
+def get_chunk_merge_prompt(
+    partial_digests: list[str],
+    digest_date: datetime | None = None,
+) -> str:
     """Build a prompt to merge chunk-level digests.
 
     Args:
         partial_digests: List of partial digest strings.
+        digest_date: Runtime date to place in the merged digest.
 
     Returns:
         Formatted merge prompt.
@@ -99,4 +122,7 @@ def get_chunk_merge_prompt(partial_digests: list[str]) -> str:
     combined = "\n\n---\n\n".join(
         f"[Batch {i}]\n{s}" for i, s in enumerate(partial_digests, 1)
     )
-    return CHUNK_MERGE_PROMPT.format(partial_digests=combined)
+    return CHUNK_MERGE_PROMPT.format(
+        partial_digests=combined,
+        digest_date=(digest_date or datetime.now()).strftime("%A, %d %B %Y"),
+    )

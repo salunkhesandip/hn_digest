@@ -9,8 +9,8 @@ API reference: https://hn.algolia.com/api
 
 import math
 import os
+import re
 import time as _time
-from typing import Optional
 
 import httpx
 
@@ -68,8 +68,8 @@ async def fetch_hn_stories(feed: str = "top") -> list[dict]:
     hours = int(os.getenv("HN_HOURS", str(DEFAULT_HN_HOURS)))
     cutoff = int(_time.time()) - hours * 3600
 
-    # Algolia returns up to 1000 results per page; one call covers the
-    # default story limit of 500. Pages are added only if the limit exceeds 1000.
+    # Algolia returns up to 1000 results per page. The default limit is one
+    # full page; pagination is retained for configured larger limits.
     hits_per_page = min(story_limit, 1000)
     pages_needed = math.ceil(story_limit / hits_per_page)
 
@@ -102,7 +102,13 @@ async def fetch_hn_stories(feed: str = "top") -> list[dict]:
 def is_ai_related(story: dict) -> bool:
     """Return True if the story title or URL contains a tech/AI keyword."""
     text = " ".join(filter(None, [story.get("title", ""), story.get("url", "")])).lower()
-    return any(kw in text for kw in AI_KEYWORDS)
+    return any(
+        re.search(
+            rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])",
+            text,
+        )
+        for keyword in AI_KEYWORDS
+    )
 
 
 def filter_ai_stories(stories: list[dict]) -> list[dict]:

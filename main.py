@@ -23,14 +23,14 @@ async def main(feed: str = "top") -> None:
     Args:
         feed: HN feed to use – "top" or "best".
     """
-    logger.info("Fetching HN %s stories...", feed)
+    logger.info("Fetching recent HN tech stories (feed argument: %s)...", feed)
 
     result = await run_digest_agent(feed=feed)
 
     if result["error"]:
         logger.error("Error: %s", result["error"])
     else:
-        logger.info("Fetched %d AI stories from HN", result["story_count"])
+        logger.info("Selected %d tech stories from HN", result["story_count"])
         logger.info("GENERATED DIGEST:\n%s", result["summary"])
 
         if result.get("email_status"):

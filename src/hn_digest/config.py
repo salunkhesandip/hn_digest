@@ -41,8 +41,8 @@ LLM_TIMEOUT = 120
 # story data in a single paginated request (no per-item fetches needed).
 HN_ALGOLIA_URL = "https://hn.algolia.com/api/v1/search_by_date"
 
-DEFAULT_STORY_LIMIT = 500    # Stories to fetch before keyword/score filtering
-DEFAULT_AI_STORY_LIMIT = 20  # Max stories to include in digest
+DEFAULT_STORY_LIMIT = 1000   # Fetch the full Algolia window when available
+DEFAULT_AI_STORY_LIMIT = 30  # Max stories to include in digest
 DEFAULT_MIN_SCORE = 10        # Minimum HN score — keep low; fresh 24h stories haven't accumulated many votes
 DEFAULT_HN_HOURS = 24         # Lookback window in hours
 HN_TIMEOUT = 30               # HTTP timeout in seconds
