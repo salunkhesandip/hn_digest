@@ -28,26 +28,24 @@ logger = logging.getLogger("hn_digest")
 logging.getLogger("google_genai.models").setLevel(logging.ERROR)
 
 # ── LLM ──────────────────────────────────────────────────────────────────
-DEFAULT_LLM_MODEL = "gemini-4-hydrogen"
+DEFAULT_LLM_MODEL = "gemini-3.8-flash"
 LLM_FALLBACK_MODELS = (
-    "models/gemini-3.8-flash",
-    "models/gemini-3.5-flash-lite",
-    "models/gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
 )
 DEFAULT_TEMPERATURE = 0.7
 LLM_TIMEOUT = 120
 
 # ── Hacker News ───────────────────────────────────────────────────────────
-HN_BASE_URL = "https://hacker-news.firebaseio.com/v0"
-HN_TOP_STORIES_URL = f"{HN_BASE_URL}/topstories.json"
-HN_BEST_STORIES_URL = f"{HN_BASE_URL}/beststories.json"
-HN_ITEM_URL = f"{HN_BASE_URL}/item/{{item_id}}.json"
+# Algolia HN Search API — supports server-side time filtering, returns full
+# story data in a single paginated request (no per-item fetches needed).
+HN_ALGOLIA_URL = "https://hn.algolia.com/api/v1/search_by_date"
 
-DEFAULT_STORY_LIMIT = 200   # IDs to fetch before filtering
+DEFAULT_STORY_LIMIT = 200    # Stories to fetch before keyword/score filtering
 DEFAULT_AI_STORY_LIMIT = 20  # Max stories to include in digest
-DEFAULT_MIN_SCORE = 50       # Minimum HN score
-HN_FETCH_CONCURRENCY = 20   # Parallel item fetches
-HN_TIMEOUT = 30             # HTTP timeout in seconds
+DEFAULT_MIN_SCORE = 50        # Minimum HN score (Algolia field: points)
+DEFAULT_HN_HOURS = 24         # Lookback window in hours
+HN_TIMEOUT = 30               # HTTP timeout in seconds
 
 # ── Tech/AI keyword filter ────────────────────────────────────────────────
 # Matches stories relevant to the IT sector: AI, chips, software, cloud, etc.

@@ -1,7 +1,15 @@
-"""Hacker News API client."""
+"""Hacker News story fetcher using the Algolia HN Search API.
 
-import asyncio
+The Algolia API is preferred over the Firebase API for time-bounded queries
+because it supports server-side time filtering and returns full story data
+in a single paginated request — no per-item HTTP calls required.
+
+API reference: https://hn.algolia.com/api
+"""
+
+import math
 import os
+import time as _time
 from typing import Optional
 
 import httpx
@@ -9,80 +17,102 @@ import httpx
 from hn_digest.config import (
     AI_KEYWORDS,
     DEFAULT_AI_STORY_LIMIT,
+    DEFAULT_HN_HOURS,
     DEFAULT_MIN_SCORE,
     DEFAULT_STORY_LIMIT,
-    HN_BEST_STORIES_URL,
-    HN_FETCH_CONCURRENCY,
-    HN_ITEM_URL,
+    HN_ALGOLIA_URL,
     HN_TIMEOUT,
-    HN_TOP_STORIES_URL,
     logger,
 )
 
 
-async def _fetch_item(
-    client: httpx.AsyncClient, item_id: int, semaphore: asyncio.Semaphore
-) -> Optional[dict]:
-    """Fetch a single HN item by ID, returning None on error."""
-    url = HN_ITEM_URL.format(item_id=item_id)
-    async with semaphore:
-        try:
-            resp = await client.get(url, timeout=HN_TIMEOUT)
-            resp.raise_for_status()
-            return resp.json()
-        except Exception as exc:
-            logger.debug("Failed to fetch item %d: %s", item_id, exc)
-            return None
+def _algolia_to_story(hit: dict) -> dict:
+    """Normalise an Algolia hit to the same field names used throughout the agent.
+
+    Algolia → agent mapping:
+        objectID      → id
+        points        → score
+        num_comments  → descendants
+        author        → by
+        created_at_i  → time
+    """
+    return {
+        "id": int(hit.get("objectID") or hit.get("story_id") or 0),
+        "type": "story",
+        "title": hit.get("title", ""),
+        "url": hit.get("url", ""),
+        "score": hit.get("points") or 0,
+        "descendants": hit.get("num_comments") or 0,
+        "by": hit.get("author", ""),
+        "time": hit.get("created_at_i", 0),
+    }
 
 
 async def fetch_hn_stories(feed: str = "top") -> list[dict]:
-    """Fetch stories from the HN top or best list.
+    """Fetch recent HN stories via the Algolia search-by-date API.
+
+    Uses server-side time filtering (``created_at_i > cutoff``) so only
+    stories published within the configured lookback window are returned.
+    The ``feed`` parameter is kept for interface compatibility but Algolia
+    does not distinguish top/best; stories are sorted by recency and then
+    ranked by score locally inside ``filter_ai_stories``.
 
     Args:
-        feed: "top" or "best".
+        feed: "top" or "best" (retained for CLI compatibility; has no effect
+              on the Algolia query).
 
     Returns:
-        List of story dicts (type == "story", not deleted/dead).
+        List of normalised story dicts.
     """
     story_limit = int(os.getenv("HN_STORY_LIMIT", str(DEFAULT_STORY_LIMIT)))
-    list_url = HN_BEST_STORIES_URL if feed == "best" else HN_TOP_STORIES_URL
+    hours = int(os.getenv("HN_HOURS", str(DEFAULT_HN_HOURS)))
+    cutoff = int(_time.time()) - hours * 3600
 
+    # Algolia returns up to 1000 results per page; one call is enough for
+    # the default story limit of 200.
+    hits_per_page = min(story_limit, 1000)
+    pages_needed = math.ceil(story_limit / hits_per_page)
+
+    params = {
+        "tags": "story",
+        "numericFilters": f"created_at_i>{cutoff}",
+        "hitsPerPage": hits_per_page,
+    }
+
+    stories: list[dict] = []
     async with httpx.AsyncClient() as client:
-        resp = await client.get(list_url, timeout=HN_TIMEOUT)
-        resp.raise_for_status()
-        story_ids: list[int] = resp.json()[:story_limit]
-        logger.info("Fetched %d story IDs from HN (%s)", len(story_ids), feed)
+        for page in range(pages_needed):
+            params["page"] = page
+            resp = await client.get(HN_ALGOLIA_URL, params=params, timeout=HN_TIMEOUT)
+            resp.raise_for_status()
+            data = resp.json()
+            hits = data.get("hits", [])
+            stories.extend(_algolia_to_story(h) for h in hits)
+            # Stop early if Algolia has no more pages
+            if page >= data.get("nbPages", 1) - 1:
+                break
 
-        semaphore = asyncio.Semaphore(HN_FETCH_CONCURRENCY)
-        tasks = [_fetch_item(client, sid, semaphore) for sid in story_ids]
-        items = await asyncio.gather(*tasks)
-
-    stories = [
-        item
-        for item in items
-        if item
-        and item.get("type") == "story"
-        and not item.get("deleted")
-        and not item.get("dead")
-    ]
-    logger.info("Received %d valid stories", len(stories))
-    return stories
+    logger.info(
+        "fetch_hn_stories: %d stories via Algolia (last %dh, cutoff=%d)",
+        len(stories), hours, cutoff,
+    )
+    return stories[:story_limit]
 
 
 def is_ai_related(story: dict) -> bool:
-    """Return True if the story title or URL contains an AI keyword."""
+    """Return True if the story title or URL contains a tech/AI keyword."""
     text = " ".join(filter(None, [story.get("title", ""), story.get("url", "")])).lower()
     return any(kw in text for kw in AI_KEYWORDS)
 
 
 def filter_ai_stories(stories: list[dict]) -> list[dict]:
-    """Filter and rank stories to AI-related ones above the score threshold.
+    """Filter to tech/AI stories above the score threshold, ranked by score.
 
     Args:
-        stories: Raw HN story dicts.
+        stories: Raw story dicts from ``fetch_hn_stories``.
 
     Returns:
-        Up to HN_AI_STORY_LIMIT stories sorted by score descending.
+        Up to ``HN_AI_STORY_LIMIT`` stories sorted by score descending.
     """
     min_score = int(os.getenv("HN_MIN_SCORE", str(DEFAULT_MIN_SCORE)))
     ai_limit = int(os.getenv("HN_AI_STORY_LIMIT", str(DEFAULT_AI_STORY_LIMIT)))
@@ -94,7 +124,7 @@ def filter_ai_stories(stories: list[dict]) -> list[dict]:
     filtered.sort(key=lambda s: s.get("score") or 0, reverse=True)
     result = filtered[:ai_limit]
     logger.info(
-        "Filtered to %d AI stories (min_score=%d, limit=%d)",
+        "filter_ai_stories: %d tech/AI stories retained (min_score=%d, limit=%d)",
         len(result), min_score, ai_limit,
     )
     return result
@@ -123,3 +153,4 @@ def format_stories_for_llm(stories: list[dict]) -> str:
             + "-" * 60
         )
     return "\n".join(lines)
+
