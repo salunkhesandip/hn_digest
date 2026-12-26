@@ -13,8 +13,8 @@ async def send_digest_to_telegram(
     thematic_overview: str | None = None,
 ) -> str:
     """Send an MP3 digest to Telegram; never send digest text."""
-    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
     if not bot_token or not chat_id:
         return "skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set"
