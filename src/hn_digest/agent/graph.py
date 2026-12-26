@@ -17,7 +17,11 @@ from hn_digest.config import (
     LLM_TIMEOUT,
     logger,
 )
-from hn_digest.prompts import get_chunk_merge_prompt, get_digest_prompt
+from hn_digest.prompts import (
+    ensure_digest_header,
+    get_chunk_merge_prompt,
+    get_digest_prompt,
+)
 from hn_digest.states import HNDigestState
 from hn_digest.tools import fetch_hn_stories, filter_ai_stories, format_stories_for_llm
 from hn_digest.utils import (
@@ -162,16 +166,20 @@ async def generate_digest_node(state: HNDigestState) -> HNDigestState:
         if current:
             blocks.append("\n".join(current))
 
+        digest_date = datetime.now()
+
         if len(blocks) <= CHUNK_SIZE:
             prompt = get_digest_prompt(
                 state.raw_digest_text,
-                digest_date=datetime.now(),
+                digest_date=digest_date,
             )
             response = await _invoke_llm([HumanMessage(content=prompt)])
-            state.summary = _normalize(response.content)
+            state.summary = ensure_digest_header(
+                _normalize(response.content),
+                digest_date,
+            )
         else:
             logger.info("Large story set (%d blocks) – chunking into batches of %d", len(blocks), CHUNK_SIZE)
-            digest_date = datetime.now()
             chunk_prompts = [
                 get_digest_prompt(
                     "\n".join(blocks[start: start + CHUNK_SIZE]),
@@ -188,7 +196,10 @@ async def generate_digest_node(state: HNDigestState) -> HNDigestState:
                     content=get_chunk_merge_prompt(partial, digest_date=digest_date)
                 )]
             )
-            state.summary = _normalize(merged.content)
+            state.summary = ensure_digest_header(
+                _normalize(merged.content),
+                digest_date,
+            )
 
         state.raw_digest_text = None  # prune from state
         logger.info("generate_digest_node: digest generated (%d chars)", len(state.summary))

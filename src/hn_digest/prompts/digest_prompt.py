@@ -12,7 +12,7 @@ SYSTEM_PROMPT = """You are a sharp technology journalist who writes engaging, in
 5. Do NOT include any URLs, links, or hyperlinks anywhere in the digest. Names and titles are fine; links are not.
 
 ## Instructions
-1. **Date header** – Start with the exact date supplied in the "DIGEST DATE" field. Do not infer or invent another date.
+1. **Date header** – Start with exactly `Hacker News: <DIGEST DATE>` using the date supplied in the "DIGEST DATE" field. Do not infer or invent another date.
 2. **Overview** – One sentence capturing the dominant mood or theme of today's tech news.
 3. **Grouped themes** – Organise into 5–9 thematic clusters chosen from the topics present in the stories (e.g. "AI & Models", "Chips & Hardware", "Cloud & Infrastructure", "Security", "Industry & Policy", "Open Source"). For each cluster:
    - Short bold heading.
@@ -65,7 +65,7 @@ Now write the daily tech news digest using ONLY the stories above. Follow the fo
 CHUNK_MERGE_PROMPT = """You previously summarised several batches of Hacker News tech stories into partial digests. Merge them into one comprehensive daily tech news digest with this exact date: {digest_date}
 
 Use this structure:
-1. Exact date header supplied above
+1. Exact header supplied above in the form `Hacker News: <date>`
 2. One-sentence overview
 3. 5–9 themed sections with grouped insights (NO URLs or links)
 4. 1–2 sentence wrap-up
@@ -126,3 +126,29 @@ def get_chunk_merge_prompt(
         partial_digests=combined,
         digest_date=(digest_date or datetime.now()).strftime("%A, %d %B %Y"),
     )
+
+
+def ensure_digest_header(summary: str, digest_date: datetime) -> str:
+    """Force the digest to begin with the canonical Hacker News date header."""
+    header = f"Hacker News: {digest_date.strftime('%A, %d %B %Y')}"
+    normalized = (summary or "").strip()
+    if not normalized:
+        return header
+
+    lines = normalized.splitlines()
+    body_start = 0
+
+    first = lines[0].strip()
+    if first.lower().startswith("hacker news:"):
+        body_start = 1
+    elif "digest date" in first.lower():
+        body_start = 1
+    elif first.startswith(("**", "#")) and any(
+        token in first.lower() for token in ("hacker news", "digest", "date")
+    ):
+        body_start = 1
+    elif "hn tech digest" in first.lower() or "hn ai digest" in first.lower():
+        body_start = 1
+
+    body = "\n".join(lines[body_start:]).lstrip()
+    return f"{header}\n\n{body}" if body else header
